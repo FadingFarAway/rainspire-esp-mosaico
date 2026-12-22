@@ -1,0 +1,10 @@
+dependencies:
+  idf: ">=6.2"
+  esp-mosaico-bsp:
+    path: ${RAIN_SDK}/bsp/components/esp-mosaico-bsp
+  mosaico_module_joystick:
+    path: ${RAIN_SDK}/bsp/components/mosaico_module_joystick
+  mosaico_module_interact:
+    path: ${RAIN_SDK}/bsp/components/mosaico_module_interact
+  mosaico_module_key_array:
+    path: ${RAIN_SDK}/bsp/components/mosaico_module_key_array

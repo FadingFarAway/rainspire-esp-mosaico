@@ -1,0 +1,5 @@
+out/
+__pycache__/
+*.py[co]
+.DS_Store
+device/sdkconfig
