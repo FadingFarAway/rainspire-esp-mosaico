@@ -1,6 +1,11 @@
 # 雨钟塔 · Rainspire
 
+**简体中文**　·　[English](README.en.md)　·　[日本語](README.ja.md)
+
 **ESP-Mosaico 上的原创 2.5D 爬塔 RPG**　·　12 层　·　3 种结局　·　中文界面与日语配音
+
+Climb twelve floors to deliver a letter addressed to you.<br>
+自分宛ての手紙を届けるため、十二階建ての時計塔を登る。
 
 [下载开发板固件](https://github.com/FadingFarAway/rainspire-esp-mosaico/releases/latest)　·　[安装与更新](#安装与更新)　·　[本地构建](#本地构建)
 
@@ -59,7 +64,7 @@
 | 分区表 SHA-256 | `8d28cdded305dd5f31c4a2aec315e4577e8e55f8ade887775d543306e6eb59a6` |
 
 1. 在 [Releases](https://github.com/FadingFarAway/rainspire-esp-mosaico/releases/latest) 下载 `rainspire.irisfw` 和 `rainspire.irisfw.sha256`，在下载目录运行 `shasum -a 256 -c rainspire.irisfw.sha256`。
-2. 使用 USB 数据线连接开发板，首次安装请进入 Vibe Mode。核对产品和分区表。旧版小容量应用布局需要先参考官方恢复指南，请勿在布局不符的设备上直接刷入。
+2. 使用 USB 数据线连接开发板，首次安装请进入 Vibe Mode。核对产品和分区表。旧版小容量应用布局需要先参考[官方恢复指南](https://github.com/esp-mosaico/esp-mosaico-utils/blob/main/mosaico-tools/docs/recovery.md)，请勿在布局不符的设备上直接刷入。
 3. 通过 [Mosaico Tools 的 ESP-Iris 更新流程](https://github.com/esp-mosaico/esp-mosaico-utils/blob/main/mosaico-tools/docs/device-operations.md) 选择目标设备并导入更新包。只有一台兼容板连接时，在已配置的官方工具环境中可使用以下命令，路径改为实际下载位置。
 
 ```sh
