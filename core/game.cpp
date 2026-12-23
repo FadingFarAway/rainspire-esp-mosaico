@@ -110,7 +110,7 @@ void walk(int dx,int dy) {
     switch(e.kind){
     case Kind::Blocked: return;
     case Kind::Locked:
-        snprintf(g.text,sizeof g.text,"还缺一把%s","YBR"[e.value]=='Y'?"黄钥匙":e.value==1?"蓝钥匙":"红钥匙");
+        snprintf(g.text,sizeof g.text,tr("还缺一把%s"),tr(e.value==0?"黄钥匙":e.value==1?"蓝钥匙":"红钥匙"));
         hint(g.text);sfx(Dull);return;
     case Kind::Shop:
         page(Page::Market);
@@ -125,8 +125,8 @@ void walk(int dx,int dy) {
         page(Page::Decision);return;
     case Kind::Unsafe:
         if(touchBuild){
-            if(e.value<0)snprintf(g.text,sizeof g.text,"无法破防，还差 %d 点攻击",rain::enemy(e.tile).def+1-s.atk);
-            else snprintf(g.text,sizeof g.text,"体力不足，还差 %d 点体力",e.value+1-s.hp);
+            if(e.value<0)snprintf(g.text,sizeof g.text,tr("无法破防，还差 %d 点攻击"),rain::enemy(e.tile).def+1-s.atk);
+            else snprintf(g.text,sizeof g.text,tr("体力不足，还差 %d 点体力"),e.value+1-s.hp);
             hint(g.text);feedback(Dull,78);return;
         }
         [[fallthrough]];
@@ -169,7 +169,7 @@ void walk(int dx,int dy) {
         }else{
             const char* attr=(e.tile=='a'||e.tile=='s')?"攻":(e.tile=='d'||e.tile=='t')?"防":
                              (e.tile=='p'||e.tile=='P')?"体力":"";
-            snprintf(g.text,sizeof g.text,"%s  %s +%d",rain::name(e.tile),attr,e.value);
+            snprintf(g.text,sizeof g.text,"%s  %s +%d",tr(rain::name(e.tile)),tr(attr),e.value);
             hint(g.text);
         }
         break;
@@ -200,7 +200,7 @@ void settle(){
     if(e.kind!=Kind::Battle)return;
     rain::record(g.bag(),before.state,e,g.s());
     remember(before);
-    snprintf(g.text,sizeof g.text,"%s  体力 -%d  金币 +%d",rain::enemy(e.tile).name,e.value,rain::enemy(e.tile).gold);
+    snprintf(g.text,sizeof g.text,tr("%s  体力 -%d  金币 +%d"),tr(rain::enemy(e.tile).name),e.value,rain::enemy(e.tile).gold);
     hint(g.text);feedback(Win,e.tile>='8'?95:44);
     if(e.tile=='8'){
         g.file.run.watch=1;
@@ -267,7 +267,11 @@ void action(unsigned key,int x,int y) {
     switch(g.page){
     case Page::Title:{
         int rows=f.active?4:3;
-        cycle(key,rows);
+        cycle(key,rows+1);
+        if((tap&&x>=279&&y<71)||(yes&&g.choice==rows)){
+            g.origin=Page::Title;
+            page(Page::Languages,int(f.language));sfx(Tick);break;
+        }
         if(tap && x<249)yes=row(y,284,43,rows);
         if(yes){
             sfx(Tick);
@@ -279,6 +283,22 @@ void action(unsigned key,int x,int y) {
             }
             if(n==2){g.origin=Page::Title;page(Page::Guide);}
             if(n==3)g.leave=true;
+        }
+        break;
+    }
+    case Page::Languages:{
+        const int previous=g.origin==Page::Title?(f.active?4:3):languageRow;
+        if(back||(tap&&y>=351)){
+            page(g.origin,previous);sfx(Tick);break;
+        }
+        cycle(key,languageCount);
+        if(yes||(tap&&x>=78&&x<402&&row(y,languageTop,languagePitch,languageCount))){
+            if(g.choice!=int(f.language)){
+                f.language=Language(g.choice);g.expires=0;
+                commit();
+            }
+            sfx(Tick);
+            page(g.origin,g.origin==Page::Title?0:previous);
         }
         break;
     }
@@ -346,17 +366,18 @@ void action(unsigned key,int x,int y) {
             case 2: page(Page::Journal);break;
             case 3: page(Page::Commissions);break;
             case 4: g.origin=Page::Pause;page(Page::Guide);break;
-            case 5: f.mode=(f.mode+1)%3;commit();break;
-            case 6: f.fast=!f.fast;commit();break;
-            case 7: f.gentle=!f.gentle;commit();break;
-            case 8:
+            case languageRow: g.origin=Page::Pause;page(Page::Languages,int(f.language));break;
+            case 6: f.mode=(f.mode+1)%3;commit();break;
+            case 7: f.fast=!f.fast;commit();break;
+            case 8: f.gentle=!f.gentle;commit();break;
+            case 9:
                 if(touchBuild){
                     f.muteHaptics=!f.muteHaptics;
                     if(!f.muteHaptics)g.pulseMs=46;
                     commit();break;
                 }
                 [[fallthrough]];
-            case 9: commit();toTitle();break;
+            case 10: commit();toTitle();break;
             }
         }
         break;
@@ -438,7 +459,7 @@ int Game::duration()const{
     return file.fast?400:rounds<=1?545:1180;
 }
 int Game::scenery()const{
-    if(page==Page::Title||page==Page::Reset||(page==Page::Guide&&origin==Page::Title))return 0;
+    if(page==Page::Title||page==Page::Reset||((page==Page::Guide||page==Page::Languages)&&origin==Page::Title))return 0;
     if(page==Page::Epilogue)return trial-1;
     if(page==Page::Script){
         int id=line();
@@ -459,7 +480,7 @@ Weather Game::climate()const{
         {{3,42,25},{3,90,79},{4,70,-82},{3,25,-28},{0,0,5},{1,32,28},{1,86,-56},{4,36,-38}}
     };
     const int zone=std::clamp(scenery(),0,2);
-    const bool title=page==Page::Title || page==Page::Reset || (page==Page::Guide&&origin==Page::Title);
+    const bool title=page==Page::Title || page==Page::Reset || ((page==Page::Guide||page==Page::Languages)&&origin==Page::Title);
     const auto *cycle=forecast[zone];
     const int i=((now/15600u)+(title?0:file.run.state.floor%4)*2)&7;
     const int t=now%15600u;
@@ -494,6 +515,7 @@ void init() {
        (g.file.run.anchor>=0&&(unsigned(g.file.run.ax)>=9||unsigned(g.file.run.ay)>=9))){
         g.file={};g.file.magic=version;g.s()=rain::start();g.bag()=rain::init(g.s());
     }
+    if(int(g.file.language)>=languageCount)g.file.language=Language::Chinese;
     speak(-1);music(0,1,g.file.mode);
 }
 void flushSave() { if(g.dirty || g.badSave)commit(); }
@@ -553,7 +575,7 @@ bool frame(uint16_t* fb,uint32_t ms,Input in) {
     if(g.arrival&&int32_t(ms-g.arrival)>1560)g.arrival=0;
     if(g.moved&&g.moveAge()>800)g.moved=0;
     const int cue=(g.page==Page::Title||g.page==Page::Reset||
-        (g.page==Page::Guide&&g.origin==Page::Title)||g.page==Page::Epilogue)?0:
+        ((g.page==Page::Guide||g.page==Page::Languages)&&g.origin==Page::Title)||g.page==Page::Epilogue)?0:
         (g.page==Page::Duel||g.page==Page::Clash)?3:g.scenery();
     const auto sky=g.climate();
     music(cue,sky.kind,g.file.mode,sky.strength,sky.wind);

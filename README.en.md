@@ -2,7 +2,7 @@
 
 [简体中文](README.md)　·　**English**　·　[日本語](README.ja.md)
 
-**A 2.5D tower-climbing RPG for ESP-Mosaico** · 12 floors · 3 endings · Japanese voices with Simplified Chinese menus and subtitles
+**A 2.5D tower-climbing RPG for ESP-Mosaico** · 12 floors · 3 endings · English, Japanese and Simplified Chinese text · Japanese voices
 
 [Download the firmware](https://github.com/FadingFarAway/rainspire-esp-mosaico/releases/latest) · [Install and update](#install-and-update) · [Build from source](#build-from-source)
 
@@ -10,16 +10,22 @@
 > The courier reads her own name on the envelope. Midnight is still a minute away, but the clock tower has already struck twelve.
 
 <p>
-  <img src="docs/title.png" alt="Asumi in front of the harbor clock tower" width="32%">
-  <img src="docs/rain.png" alt="The first floor, with the clockmaker, a yellow key and rain spirits" width="32%">
-  <img src="docs/clash.png" alt="Asumi striking a rain spirit" width="32%">
+  <img src="docs/en-title.png" alt="Asumi in front of the harbor clock tower" width="32%">
+  <img src="docs/en-rain.png" alt="The first floor, with the clockmaker, a yellow key and rain spirits" width="32%">
+  <img src="docs/en-clash.png" alt="Asumi striking a rain spirit" width="32%">
 </p>
 
 These frames come from the board edition’s 480 × 480 RGB565 framebuffer. The game draws each scene in real time, from the courier’s equipment to the light on the puddles and the hands of the clock.
 
+## Choose a language in 1.1.9
+
+Tap the [globe in the upper right](docs/language.png) on the title screen and select **English**, **日本語** or **简体中文**. With a controller, press Up from the first title option and confirm. During play, use **Menu → Language**. Changes take effect immediately and persist across restarts. Older saves open in Simplified Chinese. The voice track stays in Japanese.
+
+A red exclamation mark flags enemies you cannot beat yet. Check your keys and crafting materials in the menu. In battle, watch Asumi lunge, take or block the counterattack, then leap into her finishing cut. HP bars move with each hit.
+
 ## Your first delivery
 
-Choose **开始旅程** to start. Talk to the clockmaker, then head left for the yellow key. Hot tea restores HP, whetstones raise attack, and brass buckles raise defense. If a fight costs more HP than you wanted to spend, you can undo the move.
+Choose **New Journey** to start. Talk to the clockmaker, then head left for the yellow key. Hot tea restores HP, whetstones raise attack, and brass buckles raise defense. If a fight costs more HP than you wanted to spend, you can undo the move.
 
 - **Letters and choices** — Help the clockmaker and the ferryman as you cross the harbor, the furnace and the moon tower. Find the torn letters and repair the pocket watch to revisit earlier stops.
 - **Crafting and equipment** — On the second floor, make your first piece of gear or save the materials for another recipe. Try on weapons, capes and accessories in the workshop. Tap Asumi to turn her around.
@@ -27,15 +33,13 @@ Choose **开始旅程** to start. Talk to the clockmaker, then head left for the
 
 ## Controls
 
-The board interface is in Simplified Chinese. The labels below match the buttons on the screen.
-
 | Action | How to play |
 | --- | --- |
 | Move | Tap the ground beside Asumi or swipe up, down, left or right on the map. One swipe moves one tile, even if you hold your finger down or reverse direction. |
-| Talk, pick up items, open doors or take stairs | Step toward the target. Tap to advance dialogue or use **跳过** at the top right to skip the scene. |
+| Talk, pick up items, open doors or take stairs | Step toward the target. Tap to advance dialogue or use **Skip** at the top right to skip the scene. |
 | Fight | Step toward an enemy to start a winnable fight automatically. If you cannot pierce its defense or would run out of HP, you stay on the map. The message shows how much attack or HP you need. You lose no HP. |
-| Craft, read letters or undo | Tap the keys, the envelope or **撤销** on the bottom bar. You can undo up to 128 moves in the current session. |
-| Menu | Tap **菜单** at the bottom right or press the AI button on the side of the main board. Adjust sound, battle speed, lighting and vibration here. |
+| Craft, read letters or undo | Tap the keys, the envelope or **Undo** on the bottom bar. You can undo up to 128 moves in the current session. |
+| Menu | Tap **Menu** at the bottom right or press the AI button on the side of the main board. Adjust language, sound, battle speed, lighting and vibration here. |
 | Two-button interaction module | Left goes back, right confirms. Use the touchscreen to move. |
 | Joystick module | For calibration, rotate the stick around the rim and release it to center. Move with the stick. Press 1 or B to confirm, 2 to go back, 3 to undo and 4 for the menu. |
 | Key matrix | The first three rows are **Undo / Up / Menu**, **Left / Confirm / Right** and **Back / Down / Confirm**. |
@@ -43,12 +47,12 @@ The board interface is in Simplified Chinese. The labels below match the buttons
 When several modules are connected, the joystick takes priority, followed by the key matrix and the two-button module. Touch controls also work without a recognized module. The matrix defaults to 4×4. A descriptor that explicitly identifies a 3×3 module selects the smaller layout.
 
 <p>
-  <img src="docs/snow.png" alt="Snow blowing across the entrance to the tower" width="32%">
-  <img src="docs/warning.png" alt="A map warning that Asumi needs one more HP to win" width="32%">
-  <img src="docs/menu.png" alt="Pause menu with separate lighting and vibration settings" width="32%">
+  <img src="docs/en-snow.png" alt="Snow blowing across the entrance to the tower" width="32%">
+  <img src="docs/en-warning.png" alt="A map warning that Asumi needs one more HP to win" width="32%">
+  <img src="docs/en-menu.png" alt="Pause menu with separate lighting and vibration settings" width="32%">
 </p>
 
-Movement, pickups, locks, hits and combat warnings use different vibration lengths. Select **振动** to toggle vibration. For fewer flashes, set **光效** to **柔和**. The game saves progress to the board’s NVS at key events, on floor changes and when you open the menu. To exit, choose **存档并返回标题** (save and return to title), then **返回设备目录** (return to the device menu).
+Movement, pickups, locks, hits and combat warnings use different vibration lengths. Select **Vibration** to toggle vibration. For fewer flashes, set **Lighting** to **Soft**. The game saves progress to the board’s NVS at key events, on floor changes and when you open the menu. To exit, choose **Save & Return**, then **Device Menu**.
 
 ## Install and update
 
@@ -92,7 +96,7 @@ python3 -B device/verify.py --assets assets/rain.bin
 
 `device/components.lock` lists the cached dependency versions. The first build copies them from the local Espressif Component Manager cache. You can also set `RAIN_COMPONENTS` to a prepared dependency tree containing the matching `espressif__*` directories.
 
-The tests exercise controller detection, the touch queue, RGB565 output, swipes, combat decisions, saves, the vibration toggle and weather changes. The build produces `out/device/rainspire.irisfw` and `out/device/rainspire.bin`. Building and verifying work offline without connecting to the board.
+Tests check translations, format fields and font coverage, replay touch input and save recovery in all three languages, and run 24 battle scenarios. They also cover controller detection, RGB565 output, vibration and weather. The build produces `out/device/rainspire.irisfw` and `out/device/rainspire.bin`. Building and verifying work offline without connecting to the board.
 
 ### Update while Rainspire is running
 

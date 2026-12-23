@@ -45,6 +45,12 @@ void diamond(int x,int y,int size,Color c);
 void ring(int x,int y,int rx,int ry,Color c,int alpha=32);
 void panel(int x,int y,int w,int h,bool selected=false,int a=30);
 
+// Interface pigments kept separate from the stage lighting and weather.
+constexpr Color indigo=hex(0x0b1d30),jade=hex(0x84e5d6),silk=hex(0xefd099),
+    cinnabar=hex(0xf85b57),porcelain=hex(0xfff8e9),slate=hex(0xabc8cf);
+void heading(int x,int y,const char* label,Color color=silk);
+void numeral(int x,int y,int value,Color color=porcelain);
+void warning(int x,int y);
 void portrait(int id,int x,int y,int size);
 void weather(int type,bool stage=false);
 void world();
@@ -60,7 +66,8 @@ void text(int x,int y,const char* s,Color color=snow,int sz=1,int align=0,bool s
 inline void mid(int x,int y,const char* s,Color color=snow,int sz=1){
     text(x,y,s,color,sz,1);
 }
-void para(int x,int y,const char* s,int w,Color c=snow,int sz=1,int dy=28);
+void para(int x,int y,const char* s,int w,Color c=snow,int sz=1,int dy=28,int bottom=421);
+void fit(int x,int y,const char* s,int maxWidth,Color c=snow,int sz=1,int align=0);
 void button(int x,int y,int w,int h,const char* label,bool selected=false);
 void bubble(int x,int y,const char* label,Color color=gold);
 const char* fmt(const char* f,...);

@@ -1,5 +1,6 @@
 #include "paint.h"
 #include <cstdarg>
+#include <cstring>
 #include <cstdio>
 #include <cmath>
 #ifdef ESP_PLATFORM
@@ -149,25 +150,35 @@ void light(int x,int y,int rx,int ry,Color c,int power){
     }
 }
 void panel(int x,int y,int w,int h,bool selected,int alpha){
-    int k=std::min(8,h/4);
-    Color rim=selected?gold:hex(0xaf8a58);
-    Color hi=selected?hex(0x964233):hex(0x24395a);
-    Color lo=selected?hex(0x592030):hex(0x0b1221);
+    const bool sheet=h>100;
+    const int cut=sheet?9:4;
+    Color rim=selected?silk:sheet?hex(0xc49e69):hex(0x476374);
+    Color hi=selected?hex(0x246365):sheet?hex(0x15354b):hex(0x19384d);
+    Color lo=selected?hex(0x103e4d):sheet?hex(0x081628):indigo;
     for(int i=0;i<h;i++){
-        int d=std::min(i,h-i-1),off=std::max(0,k-d);
+        int d=std::min(i,h-i-1),off=std::max(0,cut-d);
         int n=w-2*off;
+        if(!d){fill(x+off,y+i,n,1,rim);continue;}
         fill(x+off,y+i,n,1,blend(hi,lo,i*32/h),alpha);
-        if(!d)fill(x+off,y+i,n,1,rim);
-        else {
-            dot(x+off,y+i,rim);dot(x+w-1-off,y+i,rim);
-            if(d==3)fill(x+off+3,y+i,n-6,1,rim,10);
+        dot(x+off,y+i,rim);dot(x+w-1-off,y+i,rim);
+        if(i==1)fill(x+off+1,y+i,n-2,1,selected?jade:slate,6);
+    }
+    if(sheet){
+        for(int u:{-1,1})for(int v:{-1,1}){
+            int px=u>0?x+5:x+w-6,py=v>0?y+5:y+h-6;
+            stroke(px+u*21,py,px+u*7,py,silk,20);
+            stroke(px,py+v*21,px,py+v*7,silk,20);
+            stroke(px+u*7,py,px,py+v*7,silk,20);
+            diamond(px+4*u,py+4*v,3,silk);diamond(px+4*u,py+4*v,1,indigo);
         }
     }
-    if(h>50){
-        for(int dx:{x+7,x+w-8})for(int dy:{y+7,y+h-8}){
-            diamond(dx,dy,3,copper);diamond(dx,dy,1,gold);
-        }
-    }
+}
+void warning(int x,int y){
+    // A bright ink outline and a paper-white exclamation stay legible
+    // on both the moonlit paving and the brass furnace floor.
+    diamond(x,y,10,black);diamond(x,y,9,hex(0xffad83));
+    diamond(x,y,8,cinnabar);diamond(x,y,7,hex(0xb71933));
+    fill(x-1,y-5,3,6,porcelain);fill(x-1,y+2,3,2,porcelain);
 }
 void portrait(int id,int x,int y,int size){
     panel(x-5,y-5,size+10,size+10);
@@ -179,7 +190,7 @@ void portrait(int id,int x,int y,int size){
 const char* fmt(const char* f,...){
     static char buf[8][168];static unsigned index;
     char* s=buf[++index%8];
-    va_list ap;va_start(ap,f);vsnprintf(s,168,f,ap);va_end(ap);return s;
+    va_list ap;va_start(ap,f);vsnprintf(s,168,tr(f),ap);va_end(ap);return s;
 }
 namespace {
 int letter(const char*& s){
@@ -219,15 +230,56 @@ struct Face{
 };
 }
 int width(const char* s,int sz){
+    s=tr(s);
     Face f(sz);int w=0;
     while(*s)w+=f.glyph(letter(s))[2];
     return w;
 }
 void text(int x,int y,const char* s,Color c,int sz,int align,bool shadow){
+    s=tr(s);
     Face f(sz);
+    if(sz!=3)--y;
     if(align)x-=width(s,sz)/(align==1?2:1);
     while(*s){
         auto* glyph=f.glyph(letter(s));f.paint(glyph,x,y-f.cell/2,c,shadow);x+=glyph[2];
+    }
+}
+void fit(int x,int y,const char* s,int maxWidth,Color c,int sz,int align){
+    while(sz>0&&width(s,sz)>maxWidth)--sz;
+    text(x,y,s,c,sz,align);
+}
+void heading(int x,int y,const char* label,Color c){
+    label=tr(label);
+    Face f(2);
+    int gap=game.file.language==Language::English?0:2;
+    int w=0;
+    for(const char* p=label;*p;)w+=f.glyph(letter(p))[2]+gap;
+    x-=(w-gap)/2;
+    while(*label){
+        auto* glyph=f.glyph(letter(label));
+        f.paint(glyph,x,y-f.cell/2-1,c,true);
+        x+=glyph[2]+gap;
+    }
+}
+void numeral(int x,int y,int value,Color color){
+    // Tabular figures, anchored at the left. Thicken hairlines by a
+    // fraction of a pixel using the preceding sample of the glyph.
+    Face f(2);
+    const char* p=fmt("%d",value);
+    while(*p){
+        auto* glyph=f.glyph(*p++);
+        int left=x+(14-f.cell)/2;
+        for(int j=0;j<f.cell;++j){
+            int last=0;
+            for(int i=0;i<f.cell;++i){
+                int at=j*f.cell+i,byte=glyph[4+at/2];
+                int v=(at&1)?byte&15:byte>>4;
+                int alpha=std::min(32,(v*32+last*11+7)/15);
+                if(alpha)dot(left+i,y+j-f.cell/2-1,color,alpha);
+                last=v;
+            }
+        }
+        x+=14;
     }
 }
 namespace {
@@ -291,8 +343,14 @@ struct TitleInk {
 #endif
 }
 void titleText(int x,int y,const char* label){
+    label=tr(label);
 #ifdef ESP_PLATFORM
-    static const TitleInk ink(label);
+    // A cached title belongs to one writing system. Build each only on demand.
+    const auto& ink=[&]() -> const TitleInk& {
+        if(game.file.language==Language::English){static const TitleInk en(label);return en;}
+        if(game.file.language==Language::Japanese){static const TitleInk ja(label);return ja;}
+        static const TitleInk zh(label);return zh;
+    }();
     if(ink.marks){
         auto* base=screen+(y-ink.top)*480+x-ink.left;
         for(int i=0;i<ink.count;++i){
@@ -305,27 +363,68 @@ void titleText(int x,int y,const char* label){
 #endif
     titleLayers([&](int dx,int dy,Color c){text(x+dx,y+dy,label,c,3,1,false);});
 }
-void para(int x,int y,const char* s,int w,Color c,int sz,int dy){
-    int u=0;Face f(sz);
-    while(*s){
-        int v=letter(s);
-        auto* glyph=f.glyph(v);
-        if(v=='\n'||u+glyph[2]>w){y+=dy;u=0;if(v=='\n')continue;}
-        if(*s&&u+glyph[2]+sz*4+12>w && u>0) {
-            const char* t=s;int next=letter(t);
-            if(next==U'，'||next==U'。'||next==U'？'||next==U'！'||next==U'、'){y+=dy;u=0;}
+namespace {
+// Break Latin text between words. Keep punctuation with its last CJK character.
+// Layout and painting share the same advances, including explicit line breaks.
+const char* lineEnd(const Face& face,const char* s,int w){
+    int used=0;
+    const char* space=nullptr;
+    for(const char* p=s;*p;){
+        const char* start=p;
+        int cp=letter(p);
+        if(cp=='\n')return start;
+        if(cp==' ')space=start;
+        used+=face.glyph(cp)[2];
+        if(used>w && start>s){
+            if(game.file.language==Language::English && space && space>s)return space;
+            return start;
         }
-        f.paint(glyph,x+u,y-f.cell/2,c,false);u+=glyph[2];
+        if(start!=s&&*p){
+            const char* q=p;
+            int next=letter(q);
+            if((next==U'，'||next==U'。'||next==U'？'||next==U'！'||next==U'、'||next==U'」')&&
+               used+face.glyph(next)[2]>w)return start;
+        }
+    }
+    return s+std::strlen(s);
+}
+const char* following(const char* p){
+    if(*p=='\n')return p+1;
+    while(*p==' ')++p;
+    return p;
+}
+}
+void para(int x,int y,const char* s,int w,Color c,int sz,int dy,int bottom){
+    s=tr(s);
+    for(;;){
+        Face f(sz);
+        int rows=0;
+        for(const char* p=s;*p;++rows)p=following(lineEnd(f,p,w));
+        int step=rows>1?std::min(dy,(bottom-y)/(rows-1)):dy;
+        if(step<f.cell&&sz>0){--sz;continue;}
+        while(*s){
+            const char* stop=lineEnd(f,s,w);
+            int u=0;
+            while(s<stop){
+                auto* g=f.glyph(letter(s));
+                f.paint(g,x+u,y-f.cell/2,c,false);u+=g[2];
+            }
+            s=following(stop);
+            y+=step;
+        }
+        return;
     }
 }
 void button(int x,int y,int w,int h,const char* label,bool on){
-    panel(x,y,w,h,on,on?32:29);
-    mid(x+w/2,y+h/2,label,on?snow:mist);
+    panel(x,y,w,h,on,on?32:30);
+    int cy=y+h/2;
+    if(w>=150 && width(label,2)+60<=w)heading(x+w/2,cy,label,on?porcelain:mist);
+    else fit(x+w/2,cy,label,w-(on?44:10),on?porcelain:mist,1,1);
     if(on){
         for(int u:{x+15,x+w-16}){
-            diamond(u,y+h/2,4,copper);diamond(u,y+h/2,2,gold);
+            diamond(u,cy,4,silk);diamond(u,cy,2,indigo);dot(u,cy,jade);
         }
-        star(x+w-20,y+1,6,gold);
+        star(x+w-20,y,6,silk);
     }
 }
 void bubble(int x,int y,const char* label,Color color) {

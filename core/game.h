@@ -1,5 +1,6 @@
 #pragma once
 #include "platform.h"
+#include "languages.h"
 #include "quest.h"
 #include "workshop.h"
 #include "art/gear.h"
@@ -12,8 +13,9 @@ inline constexpr bool touchBuild=true;
 #else
 inline constexpr bool touchBuild=false;
 #endif
-inline constexpr int pauseRows=touchBuild?10:9, pauseTop=touchBuild?66:75, pausePitch=touchBuild?36:39;
-enum class Page { Title, Map, Script, Duel, Clash, Market, Decision, Pause, Guide, Journal, Reset, Epilogue, Kit, Commissions, Lesson, Repair };
+inline constexpr int pauseRows=touchBuild?11:10, pauseTop=touchBuild?66:75, pausePitch=touchBuild?33:35;
+inline constexpr int languageRow=5, languageTop=137, languagePitch=62;
+enum class Page { Title, Map, Script, Duel, Clash, Market, Decision, Pause, Guide, Journal, Reset, Epilogue, Kit, Commissions, Lesson, Repair, Languages };
 using rain::State;
 struct Snapshot {
     State state{};
@@ -25,7 +27,10 @@ struct Snapshot {
 };
 struct Save {
     uint32_t magic;
-    uint32_t endings;
+    // The old 32-bit little-endian field used only its first three bits.
+    uint8_t endings;
+    Language language;
+    uint16_t reserved;
     int mode;
     bool active;
     uint8_t fast;
@@ -34,7 +39,7 @@ struct Save {
     Snapshot run;
     uint32_t sum;
 };
-static_assert(offsetof(Save,run)==16,"Preserve save files from earlier builds");
+static_assert(offsetof(Save,language)==5 && offsetof(Save,run)==16,"Preserve save files from earlier builds");
 struct Line {const char* speaker; const char* caption;};
 extern const Line lines[];
 // kind: calm, rain, embers, snow, wind. Strength is 0..100, wind is signed.

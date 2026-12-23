@@ -22,5 +22,5 @@ foreach(path IN ITEMS RAIN_GAME RAIN_SDK RAIN_COMPONENTS)
     add_compile_options("-ffile-prefix-map=$ENV{${path}}=/rainspire/${path}"
                         "-fmacro-prefix-map=$ENV{${path}}=/rainspire/${path}")
 endforeach()
-project(rainspire VERSION 1.1.4)
+project(rainspire VERSION 1.1.9)
 include("${MOSAICO_UTILS_ROOT}/mosaico-tools/cmake/system_update.cmake")

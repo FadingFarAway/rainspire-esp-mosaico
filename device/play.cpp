@@ -27,6 +27,7 @@ Game& g=game;
 board::Samples samples;
 uint16_t fb[480*480];
 uint32_t now=4100;
+std::string prefix;
 void sample(int x=-1,int y=-1,unsigned key=0){ samples.push({key,x,y,Panel}); }
 void draw(unsigned dt=32){
     assert(!frame(fb,now+=dt,samples.pop()));
@@ -35,7 +36,7 @@ void draw(unsigned dt=32){
 }
 void capture(const char* id){
     if(!std::getenv("RAIN_CAPTURE"))return;
-    std::ofstream out(std::string("out/device/")+id+".raw",std::ios::binary);
+    std::ofstream out(std::string("out/device/")+prefix+id+".raw",std::ios::binary);
     out.write(reinterpret_cast<char*>(fb),sizeof fb);
     assert(out.good());
 }
@@ -72,13 +73,23 @@ void climate(){
     g.now=last;
 }
 }
-int main(){
-    std::ifstream file("assets/rain.bin",std::ios::binary);
-    const std::vector<uint8_t> data{std::istreambuf_iterator<char>(file),{}};
-    assert(data.size()>1024);
-    pack=data.data();
-    init();sample();draw();draw(1100);capture("title");climate();
+void replay(Language lang,const char* label){
+    prefix=label;
+    save.clear();now=4100;
+    init();sample();draw();draw(1100);
+    assert(g.file.language==Language::Chinese);
+    // The globe can be selected with the d-pad or opened directly by touch.
+    key(Up);key(OK);assert(g.page==Page::Languages);
+    key(Down);key(Back);assert(g.page==Page::Title&&g.file.language==Language::Chinese);
+    tap(372,36);assert(g.page==Page::Languages);
+    capture("language");
+    tap(220,languageTop+int(lang)*languagePitch+24);
+    assert(g.page==Page::Title&&g.file.language==lang);
+    init();sample();draw();draw(1100);
+    assert(g.file.language==lang&&!g.file.active);
+    capture("title");climate();
     tap(121,301);assert(g.page==Page::Script);
+    draw(420);capture("dialogue");
     tap(440,30);draw(2300);expect(4,7,0);capture("rain");
     // Start on the left side but slide right. Reversal and a held finger
     // must not retrigger or open a toolbar as we drag across it.
@@ -93,9 +104,17 @@ int main(){
     sample(240,115);draw();sample(243,112);draw();expect(4,7,4);
     sample();draw();expect(4,6,5);draw(225);
     tap(421,458);assert(g.page==Page::Pause);capture("menu");
+    const int y=pauseTop+languageRow*pausePitch+12;
+    const int steps=g.s().steps,hpBefore=g.s().hp,depth=g.undoDepth;
+    tap(174,y);assert(g.page==Page::Languages);
+    key(Down);key(OK);
+    assert(g.page==Page::Pause&&g.file.language==Language((int(lang)+1)%languageCount));
+    assert(g.s().steps==steps && g.s().hp==hpBefore && g.undoDepth==depth);
+    tap(174,y);tap(220,languageTop+int(lang)*languagePitch+20);
+    assert(g.page==Page::Pause&&g.file.language==lang);
     tap(140,372);assert(g.file.muteHaptics==1);
     init();sample();draw();tap(112,303);expect(4,6,5);
-    assert(g.file.muteHaptics==1);
+    assert(g.file.muteHaptics==1&&g.file.language==lang);
     sample(330,300);draw();sample(330,206);draw();expect(4,5,6);assert(!g.pulseMs);
     sample();draw(220);key(Menu);tap(146,372);assert(!g.file.muteHaptics);key(Back);
     const auto original=g.s();
@@ -104,9 +123,9 @@ int main(){
     assert(hp==8);
     // Exact defence and exact lethal damage must both stay on the map.
     g.s().atk=rain::enemy('0').def;
-    swipe(-76,4);expect(4,5,6);assert(g.expires && std::strstr(g.text,"破防") && g.s().hp==original.hp);
+    swipe(-76,4);expect(4,5,6);assert(g.expires && std::strstr(g.text,lang==Language::Chinese?"破防":lang==Language::English?"ATK":"防御") && g.s().hp==original.hp);
     g.s()=original;g.s().hp=hp;
-    key(Left);expect(4,5,6);assert(std::strstr(g.text,"还差 1 点体力") && g.s().hp==hp);
+    key(Left);expect(4,5,6);assert(std::strstr(g.text,lang==Language::Chinese?"还差 1 点体力":lang==Language::English?"1 more HP":"あと 1") && g.s().hp==hp);
     assert(g.bag().kills==kills && g.undoDepth==undo && g.s().gold==original.gold);
     assert(rain::tile(g.s(),3,5)=='0');capture("warning");
     g.s()=original;
@@ -118,5 +137,14 @@ int main(){
     key(Undo);expect(4,5,6);assert(g.s().hp==original.hp && rain::tile(g.s(),3,5)=='0');
     draw(39000-now);assert(g.weather()==4);capture("wind");
     draw(69500-now);assert(g.weather()==3);capture("snow");
-    std::puts("PASS  tap, four swipes, quick flick, held/reversed drag, toolbar, vibration/save, weather, auto battle, two warnings, undo");
+    std::printf("PASS  %s, language selector, restart, tap, swipe, toolbar, save, weather, battle, warnings, undo\n",languageNames[int(lang)]);
+}
+int main(){
+    std::ifstream file("assets/rain.bin",std::ios::binary);
+    const std::vector<uint8_t> data{std::istreambuf_iterator<char>(file),{}};
+    assert(data.size()>1024);
+    pack=data.data();
+    replay(Language::Chinese,"");
+    replay(Language::English,"en-");
+    replay(Language::Japanese,"ja-");
 }

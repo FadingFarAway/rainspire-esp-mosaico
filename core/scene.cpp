@@ -82,11 +82,15 @@ void player(int x,int y,bool moving,uint32_t clock) {
 void actorCell(char c,int x,int y,int k) {
     uint32_t t=g.now+uint32_t(k)*237;
     if(rain::isEnemy(c)){
-        actors::Illuminate lit(terrace::cast(x,y,16));
+        const bool unsafe=!rain::preview(g.s(),c).win;
+        actors::Illuminate lit(unsafe?actors::KeyLight{hex(0xff1510),32,true}:terrace::cast(x,y,16));
         shade(x-2,y+1,c>='8'?25:21,7);
-        if(c=='5'||c>='8')light(x,y-15,31,27,c=='9'?red:gold,8);
+        if(unsafe){
+            ring(x,y,18,5,ruby);ring(x,y-1,18,5,cinnabar);
+        }else if(c=='5'||c>='8')light(x,y-15,31,27,gold,8);
         actors::enemy(screen,x,y,c-'0',Dir::Down,Pose::Idle,t);
-        if(c>='8')star(x+16,y-44,6,red);
+        if(unsafe)warning(x+13,y-29);
+        else if(c>='8')star(x+16,y-44,6,gold);
     }else if(c=='!'||c=='@'){
         actors::Illuminate lit(terrace::cast(x,y,16));
         shade(x,y,20,7);
@@ -233,117 +237,327 @@ void world(){
     weather(g.weather(),true);
 }
 namespace {
-// Accelerate into the hit, hold the contact position through the first
-// recoil frames and return to guard. A missed frame never changes damage.
-int lunge(int ms,int range){
-    if(ms<0||ms>=320)return 0;
-    if(ms<52)return -(ms*11/52);
-    if(ms<145){
-        float u=float(ms-52)/93;
-        return int((range+11)*u*u*(3.f-2.f*u))-11;
+constexpr int floorY=366;
+struct Fighter {
+    int x,y;
+    Pose pose;
+    unsigned ms;
+
+    void draw(bool hero,int scale=3)const{
+        if(hero)courier(x,y,Dir::Right,pose,ms,scale);
+        else actors::enemy(screen,x,y,g.foe-'0',Dir::Left,pose,ms,scale);
     }
-    if(ms<=177)return range;
-    float u=float(320-ms)/143;
-    return int(range*u*u*(3.f-2.f*u));
+};
+// Timings match the three audio/haptic cues. Sample by elapsed time rather
+// than stepping animation state, including on slow displays and after a skip.
+struct Stroke {
+    int ms,dt;
+    bool counter,rising,finish,guard;
+    Color tint;
+
+    Stroke(int t,bool combo,bool blocked){
+        counter=combo&&t>=340&&t<670;
+        rising=combo&&t>=670;
+        finish=rising||!combo;
+        guard=counter&&blocked;
+        ms=t-(rising?670:counter?340:0);
+        dt=ms-145;
+        tint=guard?jade:counter?hex(0xff6244):rising?ice:
+             g.bag().worn[0]==2?hex(0x8dabff):amber;
+    }
+};
+int ease(int a,int b,int t,int n){
+    if(t<=0)return a;
+    if(t>=n)return b;
+    float u=float(t)/n;
+    return a+int((b-a)*u*u*(3-2*u));
 }
-void bladeTrail(int x,int y,int dt,bool riposte,Color color) {
-    if(dt<0||dt>=147)return;
-    int sign=riposte?-1:1;
-    int alpha=30-dt/5;
-    int half=22+dt/2;
-    for(int k=-4;k<=4;++k){
-        int a=alpha*(5-abs(k))/5;
-        stroke(x-half,y-sign*half/2+k,x+half,y+sign*half/2+k,k?color:snow,a);
+int jump(int t,int span,int height){
+    return t>0&&t<span?4*height*t*(span-t)/(span*span):0;
+}
+// A low draw, an explosive step, a held point of contact, then a
+// different release for the descending cut, counter and rising cut.
+Fighter attack(const Stroke& s,int ms){
+    const bool foe=s.counter;
+    int home=foe?377:100,draw=foe?391:83;
+    int reach=g.foe>='6'?245:222;
+    int hit=foe?(s.guard?262:reach):s.rising?224:238;
+    int lift=foe?16:s.rising?43:17;
+    int x=ease(home,draw,ms,59),y=floorY+jump(ms,86,5);
+    int hold=s.finish?194:181;
+    int recovery=ms-hold;
+    Pose pose=s.rising?Pose::Riposte:Pose::Slash;
+    int frame=ms<32?0:ms<91?1:ms<126?2:3;
+    if(ms>59){
+        x=ease(draw,hit,ms-59,86);
+        y-=s.rising?ease(0,lift,ms-70,75):jump(std::min(ms,145)-59,140,lift);
     }
-    star(x,y,31-dt/5,snow,alpha);
+    if(recovery>0){
+        frame=4+std::min(3,recovery/33);
+        int settle=foe?347:s.finish?225:137;
+        if(s.finish){
+            x+=ease(0,33,recovery,58)-ease(0,hit+33-settle,recovery-58,123);
+            y=ease(y,floorY,recovery,171)-jump(recovery,171,s.rising?44:14);
+        }else{
+            x=ease(x,settle,recovery,140);
+            y=ease(y,floorY,recovery,137)-jump(recovery,137,15);
+        }
+        if(recovery>=150){pose=Pose::Idle;frame=0;}
+    }
+    return {x,y,pose,unsigned(frame*40)};
+}
+Fighter receive(const Stroke& s,int loss){
+    int x=s.counter?137:s.rising?347:377;
+    int y=floorY;
+    int age=s.dt;
+    if(age<0)return {x,y,Pose::Idle,g.now};
+    int delay=s.finish?47:32,flight=age-delay;
+    int push=s.guard?8:s.counter?43:s.rising?52:25;
+    int kick=ease(0,push,flight,61);
+    x+=s.counter?-kick:kick;
+    if(!s.finish){
+        int settle=s.counter?100:377;
+        x=ease(x,settle,flight-61,80);
+    }
+    y-=jump(flight,s.finish?212:129,s.guard?0:s.finish?44:14);
+    if((!s.finish&&age>=180)||!loss)return {x,y,Pose::Idle,g.now};
+    // The palette has two white hit frames. Keep one crisp contact in
+    // full effects and always use the ordinary palette in gentle mode.
+    int poseTime=age<delay&&!g.file.gentle?0:flight<55?67:flight<97?160:210;
+    return {x,y,Pose::Hit,unsigned(poseTime)};
+}
+// Reuse the space covered by the opaque battle header for a 1x stencil.
+// The sprite atlas extends from -62 to +21 rows about the feet. No extra
+// framebuffer, persistent history or per-frame allocation is needed.
+void imprint(Fighter p,bool hero,Color tint,int alpha,int scatter=0){
+    if(alpha<=0)return;
+    constexpr int cx=240,cy=75;
+    fill(cx-64,cy-63,128,86,0);
+    Fighter{cx,cy,p.pose,p.ms}.draw(hero,1);
+    for(int v=-63;v<23;++v){
+        int y=p.y+3*v;
+        const Color* row=screen+(cy+v)*480+cx;
+        for(int u=-64;u<64;++u){
+            if(!row[u])continue;
+            int x=p.x+3*u;
+            if(scatter){
+                auto z=noise((u+64)/3+((v+63)/3)*49);
+                int d=scatter-int(z%72);
+                if(d>62)continue;
+                if(d>0){
+                    int travel=g.file.gentle?d/3:d;
+                    x+=travel*int((z>>8)%26)/22;
+                    y-=travel*int((z>>16)%46)/27;
+                    fill(x,y,3,3,g.file.gentle?row[u]:d<14?porcelain:tint,(62-d)/2);
+                    continue;
+                }
+                fill(x,y,3,3,row[u]);
+            }else{
+                Color col=blend(row[u],tint,17);
+                fill(x,y,3,2,col,alpha);
+            }
+        }
+    }
+}
+void sweep(const Stroke& s,int x,int y){
+    int age=s.dt;
+    if(age< -23||age>=139||s.guard)return;
+    int flow=s.rising?-1:1;
+    int length=s.finish?152:114;
+    int origin=s.rising?-length:s.counter?-67:-43;
+    int head=ease(origin,0,age+23,23)+ease(0,length,age,51);
+    int tail=ease(origin,length,age-38,106);
+    int alpha=std::min(32,(139-age)/3);
+    if(g.file.gentle)alpha/=2;
+    // One tapered, curved blade of light. Its white edge leads the body
+    // of the stroke while a broken hairline peels away from the tip.
+    for(int i=tail;i<head;++i){
+        int a=x+(s.counter?-i:i);
+        int b=y+flow*(i*3/5+(i*i)/(length*3));
+        int w=1+(s.finish?11:7)*(length*length-i*i)/(length*length);
+        int c=alpha*std::min({16,head-i,i-tail})/16;
+        fill(a,b-w,1,w*2+1,s.tint,c/3);
+        fill(a,b-w/2,1,w+1,s.tint,c);
+        fill(a,b+flow*w/4-1,1,w/4+1,porcelain,c);
+        if((i+length)%67>12)dot(a,b-flow*(w+6),s.tint,c);
+    }
+}
+void fragments(int x,int y,int t,Color c,bool landing,int count){
+    if(t<0||t>=220)return;
+    if(g.file.gentle)count/=3;
+    int alpha=std::min(31,(220-t)/4);
+    for(int i=0;i<count;++i){
+        auto z=noise(i+59);
+        int dx=(int(z%117)-58),dy=int(z>>8)%85-53;
+        if(landing)dy=-8-int(z%28);
+        int u=x+dx*(t+9)/93,v=y+dy*(t+9)/91+t*t/688;
+        if(v>floorY+6)continue;
+        int n=landing?13:23;
+        Color col=i%3?c:porcelain;
+        stroke(u-dx*n/92,v-dy*n/92,u,v,col,alpha);
+        if((i%4)==0)star(u,v,4,col,alpha);
+        else fill(u,v,2,2,col,alpha);
+    }
+}
+void impact(const Stroke& s,int x,int y){
+    sweep(s,x,y);
+    int age=s.dt;
+    if(age<0)return;
+    if(age<105){
+        int power=31-age*3/10;
+        if(g.file.gentle)power/=3;
+        if(s.guard){
+            int r=15+age/5;
+            ring(x,y,r,2*r,jade,power);
+            ring(x+4,y,r,2*r,porcelain,power);
+        }
+        if(!g.file.gentle&&!s.guard){
+            int reach=ease(23,s.finish?88:54,age,48);
+            for(int side:{-1,1})for(int i=0;i<reach;++i){
+                int u=x+side*(s.rising||s.counter?-i:i)/2;
+                int v=y-side*i;
+                int r=4-4*i/reach;
+                fill(u-r,v,2*r+1,1,s.tint,power/2);
+                dot(u,v,porcelain,power);
+            }
+        }
+        light(x,y,63,58,s.tint,power);
+        star(x,y,s.finish?48:28,porcelain,power);
+    }
+    fragments(x,y,age,s.tint,false,s.finish?26:14);
+}
+void life(int x,int hp,int before,int total,int age,bool hero){
+    constexpr int w=190;
+    int current=(hp*w+total-1)/total;
+    int old=(before*w+total-1)/total;
+    int ghost=ease(old,current,age-32,150);
+    Color color=hero?jade:gold;
+    fill(x-1,78,w+2,10,black);
+    fill(x,79,w,8,hex(0x283648));
+    if(ghost>current)fill(x+(hero?current:w-ghost),79,ghost-current,8,cinnabar);
+    if(current){
+        int u=x+(hero?0:w-current);
+        fill(u,79,current,8,blend(color,indigo,10));
+        fill(u,79,current,5,color);fill(u,79,current,1,snow);
+    }
+}
+void figure(int x,int age,int loss,Color color){
+    if(age<0||age>=273)return;
+    int y=183-ease(0,25,age,80)-age/19;
+    const char* label=loss?fmt("-%d",loss):"格挡";
+    int w=width(label,2);
+    x=std::clamp(x,w/2+12,468-w/2);
+    for(int i:{-2,0,2})for(int k:{-2,0,2})
+        text(x+k,y+i,label,black,2,1,false);
+    text(x+1,y,label,color,2,1,false);
+    text(x,y,label,age<56&&!g.file.gentle?porcelain:color,2,1,false);
 }
 }
 void duel(){
-    bool fight=g.page==Page::Clash;
+    const bool fight=g.page==Page::Clash;
     auto& s=g.s();auto& e=rain::enemy(g.foe);
     auto f=rain::preview(s,g.foe);
     int t=fight?g.age():-1;
     bool combo=f.rounds>1&&!g.file.fast;
-    int a=combo&&t>=670? t-670:t, b=combo?t-340:-1;
-    int impact=combo?(t>=815?815:t>=485?485:145):145;
-    int dt=t-impact;
-    int left=100,right=377,feet=366;
-    int cam=wave(g.now,13700,9)+(fight?wave(t,650,7):0);
+    Stroke beat(t,combo,!f.damage);
+    int first=combo?(s.atk-e.def)*(f.rounds/2):e.hp;
+    int cost=beat.counter?f.damage:beat.rising?e.hp-first:first;
+    int heroAge=t-(combo?485:145);
+    int foeAge=t-(beat.rising?815:145);
+    int heroHP=s.hp-(heroAge>=0?f.damage:0);
+    int foeHP=e.hp-(t>=145?first:0)-(beat.rising&&foeAge>=0?e.hp-first:0);
+    Fighter hero{100,floorY,Pose::Idle,g.now},foe{377,floorY,Pose::Idle,g.now};
+    if(fight){
+        Fighter attacker=attack(beat,beat.ms),target=receive(beat,cost);
+        hero=beat.counter?target:attacker;
+        foe=beat.counter?attacker:target;
+    }
+    int cam=wave(g.now,13700,9);
+    int age=beat.dt;
+    if(fight&&!g.file.gentle){
+        cam+=(beat.counter?-1:1)*jump(beat.ms,320,13);
+        int shake=age>=0&&age<70?wave(age,41,3):0;
+        hero.x+=shake;foe.x+=shake;
+    }
 #ifdef ESP_PLATFORM
-    backdrop(g.bg(),g.now,cam,0,feet);
+    backdrop(g.bg(),g.now,cam,0,floorY);
 #else
-    sky(g.bg(),g.now,cam,0,feet);
-    stage(g.bg(),feet,g.now,cam);
+    sky(g.bg(),g.now,cam,0,floorY);
+    stage(g.bg(),floorY,g.now,cam);
 #endif
     weather(g.weather());
-    left+=lunge(a,139);right-=lunge(b,159);
-    if(dt>=0&&dt<159){
-        int kick=(159-dt)*std::min(dt,40)/265;
-        if(impact==485)left-=kick;else right+=kick;
-    }
-    int shake=dt>=0&&dt<110&&!g.file.gentle?wave(dt,39,5):0;
-    left+=shake;right+=shake;
-    const bool visible=!fight||t<(combo?973:366);
-    shade(left,feet+1,74,15);
-    if(visible)shade(right,feet+1,76,16);
-    Pose h=Pose::Idle,m=Pose::Idle;
-    unsigned ht=g.now,mt=g.now;
-    if(t>=0){
-        if(a<320){h=t>=670?Pose::Riposte:Pose::Slash;ht=a;}
-        if(b>=0 && b<320){m=Pose::Slash;mt=b;}
-        if(dt>=0&&dt<175){
-            if(impact==485 && f.damage>0){h=Pose::Hit;ht=dt;}
-            if(impact!=485){m=Pose::Hit;mt=dt;}
+    bool defeated=fight&&beat.finish&&age>=0;
+    bool visible=!defeated||age<221;
+    int hx=beat.guard?207:beat.counter?177:beat.rising?325:337;
+    int hy=beat.counter?294:beat.rising?284:296;
+    if(fight&&!g.file.gentle&&age>=-74&&age<126){
+        int a=jump(age+74,200,beat.finish?16:11);
+        fill(0,104,480,262,black,a);
+        for(int i=0;i<18;++i){
+            auto z=noise(i+98);
+            int y=132+int(z%226),u=int((z>>9)+beat.ms*3)%700-115;
+            int x=beat.counter?480-u:u;
+            fill(x,y,48+z%100,1,i%2?slate:beat.tint,a);
         }
-        if(combo&&t>=990)h=Pose::Cheer;
+        if(age<49&&beat.ms>85){
+            for(int lag:{57,31}){
+                Fighter shadow=attack(beat,beat.ms-lag);
+                imprint(shadow,!beat.counter,beat.tint,std::min(49-age,lag==57?10:17));
+            }
+        }
     }
-    light(left-16,feet-87,87,113,amber,9);
-    light(right+23,feet-69,90,105,ice,10);
+    if(fight){
+        fragments(beat.counter?383:91,floorY-1,beat.ms-62,slate,true,12);
+        if(combo){
+            fragments(137,floorY-1,t-313,amber,true,14);
+            fragments(347,floorY-1,t-653,red,true,14);
+        }
+        if(beat.finish)fragments(225,floorY-1,beat.ms-358,beat.tint,true,16);
+    }
+    shade(hero.x,floorY+1,74,15);
+    if(visible)shade(foe.x,floorY+1,76,16);
+    light(hero.x-16,hero.y-87,87,113,amber,9);
+    if(visible)light(foe.x+23,foe.y-69,90,105,ice,10);
     Color key=g.bg()==2?ice:amber;
     int edgePower=9+wave(g.now,1132,2);
     if(visible){
-        actors::Illuminate lit({key,edgePower,false});
-        actors::enemy(screen,right,feet,g.foe-'0',Dir::Left,m,mt,3);
+        actors::Illuminate lit({f.win?key:cinnabar,f.win?edgePower:30,false});
+        if(defeated&&age>=87)imprint(foe,false,beat.tint,32,age-86);
+        else foe.draw(false);
     }
     {
         actors::Illuminate lit({key,edgePower,true});
-        courier(left,feet,Dir::Right,h,ht,3);
+        hero.draw(true);
     }
-    // Stretched, gently broken reflections in the shallow water or polished brass.
     for(int j=1;j<=35;++j){
         int offset=wave(g.now+113*j,772,3);
-        for(int x=10;x<470;++x){
-            dot(x+offset,feet+j,screen[(feet-j*3)*480+x],12-j/3);
-        }
+        for(int x=10;x<470;++x)
+            dot(x+offset,floorY+j,screen[(floorY-j*3)*480+x],12-j/3);
     }
-    if(dt>=0 && dt<293){
-        bool counter=impact==485;
-        int hx=counter?left+51:right-43;
-        if(!g.file.gentle){
-            light(hx,274,92,91,counter?red:gold,std::max(0,42-dt/4));
-            if(dt<67)fill(0,0,480,480,snow,10-dt/7);
-            bladeTrail(hx,280,dt,counter||impact==815,counter?red:g.bag().worn[0]==2?ice:gold);
-        }
-        for(int k=0;k<28;k++){
-            float angle=k*3.51f;
-            int v=11+dt*(k%4+1)/8;
-            int x=hx+int(cosf(angle)*v),y=268+int(sinf(angle)*v)+dt*dt/1600;
-            star(x,y,3+k%6,k%2?gold:snow,29-dt/11);
-        }
-        const int first=(s.atk-e.def)*(f.rounds/2);
-        int cost=counter?f.damage:!combo?e.hp:impact==145?first:e.hp-first;
-        bubble(counter?left:right,202-dt/6,cost?fmt("-%d",cost):"格挡",counter?red:gold);
+    if(fight){
+        impact(beat,hx,hy);
+        if(beat.counter||(!combo&&f.damage))figure(114,age,f.damage,beat.guard?jade:red);
+        if(!beat.counter)figure(373,age,cost,silk);
     }
-    panel(12,12,456,84);
-    text(30,39,"阿澄",gold,2);
-    text(450,39,e.name,red,2,2);
-    mid(240,37,"交 锋",mist,0);
-    text(31,72,fmt("体 %d   攻 %d   防 %d",s.hp,s.atk,s.def),snow,0);
-    text(449,72,fmt("体 %d   攻 %d   防 %d",e.hp,e.atk,e.def),snow,0,2);
+    panel(12,8,456,94,false,32);
+    text(30,31,"阿澄",gold,2);
+    text(450,31,e.name,f.win?jade:red,2,2);
+    if(!f.win)warning(433-width(e.name,2),31);
+    mid(240,31,"交 锋",mist,0);
+    text(31,61,fmt("体 %d   攻 %d   防 %d",heroHP,s.atk,s.def),snow,0);
+    text(449,61,fmt("体 %d   攻 %d   防 %d",foeHP,e.atk,e.def),snow,0,2);
+    life(31,heroHP,s.hp,s.hp,heroAge,true);
+    life(259,foeHP,beat.rising?e.hp-first:e.hp,e.hp,foeAge,false);
     if(!fight){
-        bubble(240,127,f.damage<0?"攻击不足，无法破防":fmt("%d 回合    损失 %d 体力    +%d 金币",f.rounds,f.damage,e.gold),f.win?gold:red);
+        const char* estimate=f.win?fmt("%d 回合    损失 %d 体力    +%d 金币",f.rounds,f.damage,e.gold):
+            f.damage<0?fmt("无法破防，还差 %d 点攻击",e.def+1-s.atk):
+            fmt("损失 %d 体力，还差 %d 点体力",f.damage,f.damage+1-s.hp);
+        bubble(240,127,estimate,f.win?gold:red);
         button(18,409,175,53,"撤 退",g.choice==1);
         button(210,409,251,53,f.win?"迎 战":"返回整备",g.choice==0);
-    }else bubble(240,434,combo?"连 击":"破 阵");
+    }else{
+        const char* action=beat.counter?"反 击":beat.finish?"破 阵":"先 手";
+        bubble(240,434,defeated&&age>=100?fmt("+%d 金币",e.gold):action,beat.tint);
+    }
 }
 }
